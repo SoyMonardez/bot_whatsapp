@@ -1,10 +1,19 @@
-# 🎙️ Etam Finance Bot
+# 🎙️ FinBot WhatsApp
 
-### Asistente Inteligente de Finanzas por WhatsApp con IA (Whisper + Llama 3)
+### Bot de finanzas familiares por WhatsApp, con IA (Whisper + Llama 3)
 
-**Etam Finance Bot** es un bot de WhatsApp diseñado para simplificar el registro de ingresos y gastos diarios de una familia que, además, gestiona una empresa constructora. 
+Proyecto **propio**, para uso personal/familiar (no es un encargo de cliente). Mi familia maneja gastos de la casa, gastos de la empresa de mi papá y gastos personales, y todo se anotaba a mano o se perdía. Lo hice para que cualquiera de nosotros pueda registrar un movimiento simplemente hablándole al WhatsApp, como le hablaría a una persona.
 
-Este proyecto resuelve la fricción de anotar gastos manualmente permitiendo a los usuarios dictar sus movimientos financieros en lenguaje natural (tanto en mensajes de texto como en **notas de voz**). El sistema interpreta la jerga económica argentina, categoriza los movimientos de forma automática (Empresa, Familia o Personal) y guarda los datos de manera estructurada.
+## Por qué lo hice
+
+Anotar gastos a mano (planilla, papel, memoria) tiene fricción: nadie lo hace de forma consistente, y cuando hay que mirar "¿en qué se fue la plata este mes?" no hay datos confiables. Probé otras apps de gastos y siempre fallan en lo mismo: hay que abrir la app, elegir categoría, tipear el monto. Eso no lo usa nadie más de tres días.
+
+## Qué gano usándolo
+
+- **Cero fricción real:** le mando un audio o un texto al bot como si le hablara a alguien ("pagué 45k de cemento", "12 lucas de súper") y queda registrado, categorizado y atribuido a quién lo cargó.
+- **Visibilidad real de los gastos** de la familia, de la empresa de mi papá y personales, separados pero consultables juntos ("cuánto gastamos este mes", desglosado por categoría o por persona).
+- **Recordatorios de pagos** sin depender de acordarme ("recordame mañana pagar a los muchachos").
+- **Corrección sin perder tiempo:** si me equivoqué de monto o quiero borrar algo, se lo digo al bot y lo corrige, sin entrar a ninguna app.
 
 ---
 

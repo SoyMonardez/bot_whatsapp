@@ -28,7 +28,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Etam Finance Bot",
+    title="FinBot WhatsApp",
     description="Bot financiero por WhatsApp para registrar ingresos y gastos.",
     version="0.1.0",
     lifespan=lifespan,
@@ -39,7 +39,7 @@ app.include_router(webhook.router)
 
 @app.get("/")
 def root():
-    return {"status": "ok", "servicio": "etam-finance-bot", "fase": 1}
+    return {"status": "ok", "servicio": "finbot-whatsapp", "fase": 1}
 
 
 @app.get("/health")
