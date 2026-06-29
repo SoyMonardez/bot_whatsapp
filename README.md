@@ -2,7 +2,7 @@
 
 ### Bot de finanzas familiares por WhatsApp, con IA (Whisper + Llama 3)
 
-Proyecto **propio**, para uso personal/familiar (no es un encargo de cliente). Mi familia maneja gastos de la casa, gastos de la empresa de mi papá y gastos personales, y todo se anotaba a mano o se perdía. Lo hice para que cualquiera de nosotros pueda registrar un movimiento simplemente hablándole al WhatsApp, como le hablaría a una persona.
+Proyecto **propio**, para uso personal/familiar. Mi familia maneja gastos de la casa, gastos de la empresa de mi papá y gastos personales, y todo se anotaba a mano o se perdía. Lo hice para que cualquiera de nosotros pueda registrar un movimiento simplemente hablándole al WhatsApp, como le hablaría a una persona.
 
 ## Por qué lo hice
 
