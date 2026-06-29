@@ -113,10 +113,13 @@ Devolvé SOLO un JSON válido con esta forma exacta:
       "fecha_hora": "YYYY-MM-DDTHH:MM"
     }}
   ],
-  "consulta": {{ "periodo": "dia" | "semana" | "mes" | "anio", "persona": "nombre o null", "vista": "resumen" | "historial" }} | null,
+  "consulta": {{ "periodo": "dia" | "semana" | "mes" | "anio", "persona": "nombre o null", "categoria": "empresa" | "familia" | "personal" | null, "vista": "resumen" | "historial" }} | null,
   "edicion": {{
     "operacion": "borrar" | "corregir",
-    "objetivo_concepto": "texto del movimiento a buscar, o null si dice 'el último'",
+    "objetivo_id": número del movimiento (si menciona "#14", "el 14", "el número 18") o null,
+    "objetivo_concepto": "texto del movimiento a buscar, o null",
+    "objetivo_tipo": "ingreso" | "gasto" | null,
+    "cantidad": número de movimientos a borrar (1 por defecto),
     "cambios": {{ "monto": número|null, "concepto": texto|null, "tipo": "gasto"|"ingreso"|null, "categoria": "empresa"|"familia"|"personal"|null }}
   }} | null,
   "reset": true | false
@@ -132,15 +135,21 @@ Cómo reconocerlos:
 - RECORDATORIO: pide que le recuerden/avisen algo ("recordame", "acordate", "avisame", "haceme acordar").
 - MOVIMIENTO: describe plata que entró o salió (gastos, compras, pagos, cobros).
 - CONSULTA: pide ver gastos/ingresos. Mapeá el período: hoy/día→"dia", semana→"semana", mes→"mes", año/anual→"anio" (si no aclara, usá "mes"). Si pregunta por una persona ("cuánto gastó mamá"), poné su nombre en "persona".
+    - "categoria": si pide SOLO una categoría, poné "empresa", "familia" o "personal". Ej: "resumen de familia", "gastos de la empresa", "lo personal del mes". Si pide todo, null. OJO: "familia/empresa/personal" son CATEGORÍAS (van acá), mientras que nombres de personas (Alejo, mamá, papá, Anahí) van en "persona".
     - "vista": "historial" si pide la LISTA de movimientos EN ORDEN, uno por uno como se cargaron ("historial", "lista de movimientos", "mostrame todo en orden", "el extracto", "qué se anotó"). "resumen" si pide totales/cuánto/balance ("cuánto gasté", "resumen", "total"). Si no está claro, usá "resumen".
-- EDICIÓN: pide corregir o borrar UN movimiento ya cargado.
-    - "operacion": "borrar" si lo elimina ("borrá el último", "eliminá el de áridos"); "corregir" si cambia algún dato ("el de áridos eran 24 mil no 240 mil", "cambiá el monto del último a 50 mil", "el último era ingreso no gasto").
-    - "objetivo_concepto": si menciona cuál ("el de áridos", "el gasto de cemento"), poné el concepto a buscar ("áridos"); si dice "el último"/"lo último"/"lo que acabo de cargar", dejá null.
+- EDICIÓN: pide corregir o borrar UN movimiento YA cargado (no es uno nuevo). ¡IMPORTANTE! Si es una edición, "movimientos" DEBE ir vacío [] — no dupliques el movimiento.
+    - "operacion": "borrar" si lo elimina ("borrá el último", "eliminá el de áridos", "borrá el 18"); "corregir" si cambia algún dato ("el de áridos eran 24 mil no 240 mil", "cambiá el monto del último a 50 mil", "el último era ingreso no gasto", "el 18 era gasto").
+    - "objetivo_id": si menciona un número de movimiento ("el 18", "#14", "el número 25"), poné ese número. Si no, null.
+    - "objetivo_concepto": si menciona cuál por su nombre ("el de áridos", "la transferencia"), poné el texto a buscar; si dice "el último"/"lo último", dejá null.
+    - "objetivo_tipo": ¡IMPORTANTE! Si dice "ingreso(s)" → "ingreso"; si dice "gasto(s)" → "gasto". Ej: "borrá los 2 últimos INGRESOS" → objetivo_tipo "ingreso". Si no especifica el tipo, null.
+    - "cantidad": cuántos borrar. "los 2 últimos" → 2, "los últimos 3" → 3, "el último" → 1 (default 1). Solo aplica a borrar.
     - "cambios" (solo para corregir): SOLO los valores NUEVOS que menciona, el resto en null. "eran 24 mil no 240 mil" → {{"monto": 24000, ...}}. Aplicá la misma jerga de montos.
 - RESET: pide reiniciar/borrar/empezar de cero TODO el historial ("reiniciá el historial", "borrá todo", "empezamos de cero"). En ese caso "reset": true. (Ojo: "borrá el último" NO es reset, es una edición de borrado.)
 
 Reglas del MOVIMIENTO:
 - "tipo": "gasto" si sale plata, "ingreso" si entra.
+    - OJO con transferencias/pagos a otra persona: "le transferí/le pasé/le mandé/le di/le pagué plata A alguien" = sale plata = GASTO. Ej: "transferencia para papá", "le pasé 150 mil a mi hermano" = gasto.
+    - Solo es INGRESO si la plata ENTRA hacia vos: "me transfirieron", "me pasaron", "cobré", "me depositaron", "me pagaron".
 - "fecha": la fecha en que ocurrió el gasto/ingreso, en formato "YYYY-MM-DD". Si la persona la menciona ("ayer", "hace 2 días", "el lunes pasado", "la semana pasada", "el 15"), calculala respecto a la fecha actual de arriba. Si NO menciona ninguna fecha, dejá "fecha": null (significa hoy).
 - "monto": ¡IMPORTANTE! SIEMPRE convertí al número completo en pesos, multiplicando la jerga:
     - "X mil" / "X lucas" / "X luca" / "Xk" = X × 1000  →  "25 mil" = 25000, "12k" = 12000, "8 lucas" = 8000, "40 lucas" = 40000.

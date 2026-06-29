@@ -46,6 +46,7 @@ services:
       EVOLUTION_INSTANCE: ${EVOLUTION_INSTANCE}
       ALLOWED_PHONES: ${ALLOWED_PHONES}
       ADMIN_PHONE: ${ADMIN_PHONE}
+      PHONE_NAMES: ${PHONE_NAMES}
     ports:
       # 8010 en el host para no chocar con miturno-backend (8000)
       - "8010:8000"

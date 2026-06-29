@@ -52,15 +52,18 @@ def resumen_gastos(
     inicio: datetime,
     fin: datetime,
     persona: str | None = None,
+    categoria: str | None = None,
 ) -> dict:
     """Totales de gastos e ingresos en un rango [inicio, fin).
 
     Devuelve total de gastos, desglose por categoría y por persona, e ingresos.
-    Si `persona` viene, filtra por el nombre de quien cargó (case-insensitive).
+    Filtra por `persona` (nombre, case-insensitive) y/o `categoria` si se indican.
     """
     filtros = [Transaccion.fecha >= inicio, Transaccion.fecha < fin]
     if persona:
         filtros.append(func.lower(Transaccion.cargado_por_nombre) == persona.lower())
+    if categoria in ("empresa", "familia", "personal"):
+        filtros.append(Transaccion.categoria == CategoriaMovimiento(categoria))
 
     gastos = [Transaccion.tipo == TipoMovimiento.gasto, *filtros]
     ingresos = [Transaccion.tipo == TipoMovimiento.ingreso, *filtros]
@@ -132,6 +135,7 @@ def historial_movimientos(
     inicio: datetime,
     fin: datetime,
     persona: str | None = None,
+    categoria: str | None = None,
 ) -> dict:
     """Todos los movimientos (gastos e ingresos) en el ORDEN en que se cargaron (por id).
 
@@ -140,9 +144,12 @@ def historial_movimientos(
     filtros = [Transaccion.fecha >= inicio, Transaccion.fecha < fin]
     if persona:
         filtros.append(func.lower(Transaccion.cargado_por_nombre) == persona.lower())
+    if categoria in ("empresa", "familia", "personal"):
+        filtros.append(Transaccion.categoria == CategoriaMovimiento(categoria))
 
     filas = db.execute(
         select(
+            Transaccion.id,
             Transaccion.tipo,
             Transaccion.concepto,
             Transaccion.monto,
@@ -156,6 +163,7 @@ def historial_movimientos(
 
     movimientos = [
         {
+            "id": id_mov,
             "tipo": tipo.value,
             "concepto": concepto,
             "monto": float(monto),
@@ -163,7 +171,7 @@ def historial_movimientos(
             "nombre": nombre,
             "fecha": fecha,
         }
-        for tipo, concepto, monto, cat, nombre, fecha in filas
+        for id_mov, tipo, concepto, monto, cat, nombre, fecha in filas
     ]
     total_gastos = sum(m["monto"] for m in movimientos if m["tipo"] == "gasto")
     total_ingresos = sum(m["monto"] for m in movimientos if m["tipo"] == "ingreso")
@@ -175,18 +183,38 @@ def historial_movimientos(
     }
 
 
+def obtener_movimiento(db: Session, id_mov: int) -> Transaccion | None:
+    """Devuelve un movimiento por su id (de cualquiera; se ve en el historial)."""
+    return db.get(Transaccion, id_mov)
+
+
+def ultimos_movimientos(
+    db: Session,
+    *,
+    cargado_por: str,
+    tipo: str | None = None,
+    concepto: str | None = None,
+    limite: int = 1,
+) -> list[Transaccion]:
+    """Los últimos N movimientos de esa persona (más reciente primero).
+
+    Filtra por tipo (ingreso/gasto) y/o concepto si se indican.
+    """
+    stmt = select(Transaccion).where(Transaccion.cargado_por == cargado_por)
+    if tipo in ("ingreso", "gasto"):
+        stmt = stmt.where(Transaccion.tipo == TipoMovimiento(tipo))
+    if concepto:
+        stmt = stmt.where(Transaccion.concepto.ilike(f"%{concepto}%"))
+    stmt = stmt.order_by(Transaccion.id.desc()).limit(max(1, limite))
+    return list(db.scalars(stmt).all())
+
+
 def buscar_movimiento(
     db: Session, *, cargado_por: str, concepto: str | None = None
 ) -> Transaccion | None:
-    """Busca el movimiento más reciente de esa persona.
-
-    Si `concepto` viene, filtra por coincidencia parcial; si no, devuelve el último.
-    """
-    stmt = select(Transaccion).where(Transaccion.cargado_por == cargado_por)
-    if concepto:
-        stmt = stmt.where(Transaccion.concepto.ilike(f"%{concepto}%"))
-    stmt = stmt.order_by(Transaccion.id.desc())
-    return db.scalars(stmt).first()
+    """Busca el movimiento más reciente de esa persona (uno solo)."""
+    res = ultimos_movimientos(db, cargado_por=cargado_por, concepto=concepto, limite=1)
+    return res[0] if res else None
 
 
 def borrar_movimiento(db: Session, transaccion: Transaccion) -> None:

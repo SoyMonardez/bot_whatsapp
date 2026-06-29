@@ -22,6 +22,14 @@ logger = logging.getLogger("webhook")
 
 router = APIRouter(prefix="/webhook", tags=["webhook"])
 
+# Separador visual para los mensajes de WhatsApp.
+SEP = "━━━━━━━━━━━━"
+
+
+def _money(monto: float) -> str:
+    """Formatea un monto al estilo argentino: $1.732.000"""
+    return f"${monto:,.0f}".replace(",", ".")
+
 
 def _solo_digitos(numero: str) -> str:
     """Deja solo los dígitos de un número (saca +, espacios, guiones)."""
@@ -102,19 +110,20 @@ def _guardar_movimiento(
         db.close()
 
     emoji = "🟢" if tipo == "ingreso" else "🔴"
-    linea_destino = f"\n📍 {t.destino_origen}" if t.destino_origen else ""
-    linea_cat = f"\n🏷️ {cat}" if cat else ""
+    lineas = [
+        "✅ *Anotado*",
+        "",
+        f"{emoji} *{tipo.capitalize()}* · {_money(t.monto)}",
+        f"📝 {t.concepto}",
+    ]
+    if cat:
+        lineas.append(f"🏷️ {cat}")
+    if t.destino_origen:
+        lineas.append(f"📍 {t.destino_origen}")
     # Solo mostramos la fecha si es retroactiva (distinta a hoy).
-    hoy_ar = tiempo.ahora_ar().date()
-    linea_fecha = (
-        f"\n📅 {fecha_local.strftime('%d/%m/%Y')}"
-        if fecha_local.date() != hoy_ar
-        else ""
-    )
-    return (
-        f"{emoji} Registrado: *{tipo}* de ${t.monto:,.0f}\n"
-        f"📝 {t.concepto}{linea_destino}{linea_cat}{linea_fecha}"
-    )
+    if fecha_local.date() != tiempo.ahora_ar().date():
+        lineas.append(f"📅 {fecha_local.strftime('%d/%m/%Y')}")
+    return "\n".join(lineas)
 
 
 def _guardar_recordatorio(
@@ -151,8 +160,10 @@ def _guardar_recordatorio(
         db.close()
 
     return (
-        f"⏰ Listo, te lo recuerdo el {cuando_local.strftime('%d/%m a las %H:%M')}:\n"
-        f"📌 {texto}"
+        "⏰ *Recordatorio agendado*\n"
+        "\n"
+        f"📌 {texto}\n"
+        f"🗓️ {cuando_local.strftime('%d/%m')} · {cuando_local.strftime('%H:%M')} hs"
     )
 
 
@@ -162,60 +173,52 @@ def _hacer_resumen(consulta: dict) -> str:
     if periodo not in ("dia", "semana", "mes", "anio"):
         periodo = "mes"
     persona = (consulta.get("persona") or "").strip() or None
+    categoria = consulta.get("categoria")
+    if categoria not in ("empresa", "familia", "personal"):
+        categoria = None
 
     inicio, fin = tiempo.rango_periodo(periodo, tiempo.ahora_ar())
     db = SessionLocal()
     try:
-        r = crud.resumen_gastos(db, inicio=inicio, fin=fin, persona=persona)
+        r = crud.resumen_gastos(
+            db, inicio=inicio, fin=fin, persona=persona, categoria=categoria
+        )
     finally:
         db.close()
 
     etiqueta = tiempo.ETIQUETA_PERIODO.get(periodo, periodo)
-    titulo = f"📊 Resumen de {etiqueta}"
+    titulo = f"📊 *RESUMEN · {etiqueta}*"
+    if categoria:
+        titulo += f"\n🏷️ {categoria}"
     if persona:
-        titulo += f" — {persona}"
+        titulo += f"\n👤 {persona}"
 
     if r["cantidad"] == 0 and r["cantidad_ingresos"] == 0:
-        return f"{titulo}\nNo hay movimientos registrados 🤷"
+        return f"{titulo}\n\nNo hay movimientos registrados 🤷"
 
-    TOPE = 25
-    mostrar_fecha = periodo in ("mes", "anio")
-
-    def _detalle(items: list) -> list[str]:
-        out = []
-        for it in items[:TOPE]:
-            fecha_local = it["fecha"].astimezone(tiempo.AR)
-            prefijo = f"{fecha_local.strftime('%d/%m')} · " if mostrar_fecha else ""
-            quien = f" ({it['nombre']})" if (not persona and it.get("nombre")) else ""
-            out.append(f"  • {prefijo}{it['concepto']}: ${it['monto']:,.0f}{quien}")
-        if len(items) > TOPE:
-            out.append(f"  …y {len(items) - TOPE} más")
-        return out
-
-    lineas = [titulo]
+    # Mobile-first: líneas cortas, sin sangrías, separación con renglones en blanco.
+    lineas = [titulo, ""]
 
     # ── GASTOS ──
-    lineas.append(f"\n💸 Gastos: *${r['total_gastos']:,.0f}* ({r['cantidad']})")
-    if r["cantidad"]:
-        lineas += _detalle(r.get("items", []))
-        if r["por_categoria"]:
-            lineas.append("Por categoría:")
-            for cat, monto in sorted(r["por_categoria"].items(), key=lambda x: -x[1]):
-                lineas.append(f"  🏷️ {cat}: ${monto:,.0f}")
-        if not persona and len(r["por_persona"]) > 1:
-            lineas.append("Por persona:")
-            for quien, monto in sorted(r["por_persona"].items(), key=lambda x: -x[1]):
-                lineas.append(f"  👤 {quien}: ${monto:,.0f}")
+    lineas.append(f"💸 *Gastos:* {_money(r['total_gastos'])}")
+    if r["cantidad"] and not categoria and len(r["por_categoria"]) > 1:
+        for cat, monto in sorted(r["por_categoria"].items(), key=lambda x: -x[1]):
+            lineas.append(f"• {cat}: {_money(monto)}")
 
     # ── INGRESOS ──
     if r["cantidad_ingresos"]:
-        lineas.append(f"\n🟢 Ingresos: *${r['total_ingresos']:,.0f}* ({r['cantidad_ingresos']})")
-        lineas += _detalle(r.get("items_ingresos", []))
+        lineas += ["", f"🟢 *Ingresos:* {_money(r['total_ingresos'])}"]
 
-    # ── BALANCE ──
-    if r["total_ingresos"] > 0 or r["total_gastos"] > 0:
-        balance = r["total_ingresos"] - r["total_gastos"]
-        lineas.append(f"\n⚖️ Balance: ${balance:,.0f}")
+    # ── POR PERSONA (vista general unificada) ──
+    if not persona and len(r["por_persona"]) > 1:
+        lineas += ["", "👤 *Por persona*"]
+        for quien, monto in sorted(r["por_persona"].items(), key=lambda x: -x[1]):
+            lineas.append(f"• {quien}: {_money(monto)}")
+
+    # ── LO QUE QUEDA (ingresos − gastos) — solo en la vista general ──
+    if not categoria and (r["total_ingresos"] > 0 or r["total_gastos"] > 0):
+        queda = r["total_ingresos"] - r["total_gastos"]
+        lineas += ["", f"💰 *Te queda: {_money(queda)}*"]
 
     return "\n".join(lineas)
 
@@ -231,67 +234,112 @@ def _hacer_historial(consulta: dict) -> str:
     if periodo not in ("dia", "semana", "mes", "anio"):
         periodo = "mes"
     persona = (consulta.get("persona") or "").strip() or None
+    categoria = consulta.get("categoria")
+    if categoria not in ("empresa", "familia", "personal"):
+        categoria = None
 
     inicio, fin = tiempo.rango_periodo(periodo, tiempo.ahora_ar())
     db = SessionLocal()
     try:
-        r = crud.historial_movimientos(db, inicio=inicio, fin=fin, persona=persona)
+        r = crud.historial_movimientos(
+            db, inicio=inicio, fin=fin, persona=persona, categoria=categoria
+        )
     finally:
         db.close()
 
     etiqueta = tiempo.ETIQUETA_PERIODO.get(periodo, periodo)
-    titulo = f"📜 Historial de {etiqueta}"
+    titulo = f"📜 *HISTORIAL · {etiqueta}*"
+    if categoria:
+        titulo += f"\n🏷️ {categoria}"
     if persona:
-        titulo += f" — {persona}"
+        titulo += f"\n👤 {persona}"
 
     movimientos = r["movimientos"]
     if not movimientos:
-        return f"{titulo}\nNo hay movimientos registrados 🤷"
+        return f"{titulo}\n\nNo hay movimientos registrados 🤷"
 
     TOPE = 40
     mostrar_fecha = periodo in ("mes", "anio")
-    lineas = [titulo, ""]
-    for i, m in enumerate(movimientos[:TOPE], start=1):
+    lineas = [titulo, "_editá/borrá con el #número_", ""]
+    for m in movimientos[:TOPE]:
         emoji = "🟢" if m["tipo"] == "ingreso" else "🔴"
         fecha_local = m["fecha"].astimezone(tiempo.AR)
-        prefijo = f"{fecha_local.strftime('%d/%m')} · " if mostrar_fecha else ""
-        quien = f" ({m['nombre']})" if (not persona and m.get("nombre")) else ""
-        lineas.append(f"{i}. {emoji} {prefijo}{m['concepto']}: ${m['monto']:,.0f}{quien}")
+        prefijo = f"{fecha_local.strftime('%d/%m')} " if mostrar_fecha else ""
+        quien = f" · {m['nombre']}" if (not persona and m.get("nombre")) else ""
+        lineas.append(f"{emoji} #{m['id']} {prefijo}{m['concepto']} {_money(m['monto'])}{quien}")
     if len(movimientos) > TOPE:
-        lineas.append(f"…y {len(movimientos) - TOPE} más")
+        lineas.append(f"_…y {len(movimientos) - TOPE} más_")
 
-    balance = r["total_ingresos"] - r["total_gastos"]
-    lineas.append(
-        f"\n💸 Gastos: ${r['total_gastos']:,.0f}  ·  "
-        f"🟢 Ingresos: ${r['total_ingresos']:,.0f}  ·  ⚖️ ${balance:,.0f}"
-    )
+    queda = r["total_ingresos"] - r["total_gastos"]
+    lineas += [
+        "",
+        f"💸 *Gastos:* {_money(r['total_gastos'])}",
+        f"🟢 *Ingresos:* {_money(r['total_ingresos'])}",
+        f"💰 *Te queda: {_money(queda)}*",
+    ]
     return "\n".join(lineas)
 
 
 def _fmt_mov(t) -> str:
     """Resumen corto de un movimiento para mostrar en confirmaciones."""
     emoji = "🟢" if t.tipo.value == "ingreso" else "🔴"
-    return f"{emoji} {t.concepto}: ${t.monto:,.0f}"
+    return f"{emoji} #{t.id} {t.concepto} — {_money(t.monto)}"
 
 
 def _hacer_edicion(datos: dict, numero: str) -> str:
-    """Corrige o borra un movimiento ya cargado (solo los de quien lo pide)."""
+    """Corrige o borra un movimiento ya cargado.
+
+    Apunta por id (cualquiera, como se ve en el historial), o por concepto/último
+    entre los movimientos de quien lo pide.
+    """
     operacion = datos.get("operacion")
+    objetivo_id = datos.get("objetivo_id")
     concepto = (datos.get("objetivo_concepto") or "").strip() or None
+    objetivo_tipo = datos.get("objetivo_tipo")
+    if objetivo_tipo not in ("ingreso", "gasto"):
+        objetivo_tipo = None
+    try:
+        cantidad = max(1, int(datos.get("cantidad") or 1))
+    except (TypeError, ValueError):
+        cantidad = 1
 
     db = SessionLocal()
     try:
-        t = crud.buscar_movimiento(db, cargado_por=numero, concepto=concepto)
+        # ── BORRAR (puede ser uno o varios) ──
+        if operacion == "borrar":
+            if objetivo_id:
+                t = crud.obtener_movimiento(db, int(objetivo_id))
+                objetivos = [t] if t else []
+            else:
+                objetivos = crud.ultimos_movimientos(
+                    db, cargado_por=numero, tipo=objetivo_tipo,
+                    concepto=concepto, limite=cantidad,
+                )
+            if not objetivos:
+                filtro = f" de tipo {objetivo_tipo}" if objetivo_tipo else ""
+                return (
+                    f"No encontré movimientos{filtro} para borrar 🤔. "
+                    "Pedime el historial para ver los #números."
+                )
+            descripciones = [_fmt_mov(t) for t in objetivos]
+            for t in objetivos:
+                crud.borrar_movimiento(db, t)
+            if len(descripciones) == 1:
+                return f"🗑️ Borrado: {descripciones[0]}"
+            return "🗑️ Borrados:\n" + "\n".join(descripciones)
+
+        # ── CORREGIR (siempre uno) ──
+        if objetivo_id:
+            t = crud.obtener_movimiento(db, int(objetivo_id))
+        else:
+            res = crud.ultimos_movimientos(
+                db, cargado_por=numero, tipo=objetivo_tipo, concepto=concepto, limite=1
+            )
+            t = res[0] if res else None
         if t is None:
             cual = f'"{concepto}"' if concepto else "el último"
-            return f"No encontré {cual} entre tus movimientos para editar 🤔."
+            return f"No encontré {cual} para corregir 🤔. Pedime el historial para ver los #números."
 
-        if operacion == "borrar":
-            descripcion = _fmt_mov(t)
-            crud.borrar_movimiento(db, t)
-            return f"🗑️ Borrado: {descripcion}"
-
-        # corregir
         cambios = datos.get("cambios") or {}
         if not any(cambios.get(k) is not None for k in ("monto", "concepto", "tipo", "categoria")):
             return "¿Qué querés corregir? Decime el dato nuevo, ej: \"el de áridos eran 24 mil\"."
@@ -335,10 +383,18 @@ async def _procesar_texto(
 ) -> None:
     """Interpreta el texto (movimientos, recordatorios, consultas, reset) y responde."""
     try:
+        # Nombre lindo configurado (Alejo/Papá/Mamá/Anahí); si no, el de WhatsApp.
+        nombre = settings.nombre_de(numero) or nombre
+
         datos = ai_client.interpretar_mensaje(texto, tiempo.ahora_ar_iso())
         movimientos = datos.get("movimientos") or []
         recordatorios = datos.get("recordatorios") or []
         consulta = datos.get("consulta")
+        edicion = datos.get("edicion")
+
+        # Si es una edición/borrado, NO crear movimientos nuevos (evita duplicar al corregir).
+        if edicion:
+            movimientos = []
 
         partes: list[str] = []
         for mov in movimientos:
@@ -349,7 +405,6 @@ async def _procesar_texto(
             partes.append(
                 _guardar_recordatorio(rec, destinatario=numero, nombre=nombre)
             )
-        edicion = datos.get("edicion")
         if edicion:
             partes.append(_hacer_edicion(edicion, numero))
         if consulta:

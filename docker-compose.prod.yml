@@ -44,6 +44,7 @@ services:
       EVOLUTION_INSTANCE: ${EVOLUTION_INSTANCE}
       ALLOWED_PHONES: ${ALLOWED_PHONES}
       ADMIN_PHONE: ${ADMIN_PHONE}
+      PHONE_NAMES: ${PHONE_NAMES}
     depends_on:
       db:
         condition: service_healthy
