@@ -2,6 +2,14 @@
 
 ### Bot de finanzas familiares por WhatsApp, con IA (Whisper + Llama 3)
 
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
+![Groq](https://img.shields.io/badge/Groq-Whisper%20%2B%20Llama%203.3-F55036)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
+
+*English summary: a WhatsApp bot that records and queries family expenses from text or voice notes. Audio is transcribed with Whisper, an LLM (Llama 3.3 via Groq) turns free-form Argentine Spanish into structured JSON (amount, category, concept, intent), and FastAPI + PostgreSQL store it. Supports reports by period, natural-language corrections, scheduled reminders and phone-number allowlisting. Self-hosted WhatsApp gateway (Evolution API), fully dockerized.*
+
 Proyecto **propio**, para uso personal/familiar. Mi familia maneja gastos de la casa, gastos de la empresa de mi papá y gastos personales, y todo se anotaba a mano o se perdía. Lo hice para que cualquiera de nosotros pueda registrar un movimiento simplemente hablándole al WhatsApp, como le hablaría a una persona.
 
 ## Por qué lo hice
@@ -79,17 +87,17 @@ graph TD
 │   ├── app/
 │   │   ├── core/
 │   │   │   ├── ai_client.py    # Cliente de Groq (Whisper + Llama 3)
-│   │   │   ├── scheduler.py    # Hilo secundario para envío de recordatorios
+│   │   │   ├── scheduler.py    # Tarea asíncrona que envía los recordatorios vencidos
 │   │   │   └── whatsapp.py     # Cliente de comunicación con Evolution API
 │   │   ├── routers/
 │   │   │   └── webhook.py      # Endpoint receptor de eventos de Evolution API
 │   │   ├── config.py           # Variables de entorno y configuraciones de Pydantic
 │   │   ├── crud.py             # Consultas y escrituras en base de datos (SQLAlchemy)
 │   │   ├── database.py         # Configuración del motor de DB e inicialización
+│   │   ├── main.py             # Punto de entrada de la aplicación FastAPI
 │   │   ├── models.py           # Modelos de SQLAlchemy (Transacciones y Recordatorios)
 │   │   └── tiempo.py           # Utilidades de fecha y hora localizadas en Argentina
-│   ├── Dockerfile              # Dockerfile de producción para el backend
-│   └── main.py                 # Punto de entrada de la aplicación FastAPI
+│   └── Dockerfile              # Dockerfile de producción para el backend
 ├── docker/
 │   └── postgres/
 │       └── init.sql            # Script para crear la base de datos adicional de Evolution
@@ -152,3 +160,20 @@ Esto levantará los siguientes servicios en tu máquina local:
 
 *   **Exclusión de Datos Sensibles**: Este repositorio incluye una configuración de `.gitignore` robusta que impide subir archivos `.env`, bases de datos locales, carpetas virtuales (`.venv`) y temporales.
 *   **Aislamiento de Puertos (Producción)**: El archivo `docker-compose.prod.yml` está diseñado específicamente para entornos VPS. Mantiene los puertos de la base de datos, Redis y FastAPI bloqueados del exterior, exponiendo únicamente la Evolution API localmente (`127.0.0.1`) para su emparejamiento mediante un túnel SSH seguro.
+
+---
+
+## 🧠 Decisiones técnicas
+
+*   **La IA interpreta, el código decide.** Llama 3.3 devuelve siempre un JSON con formato forzado (`response_format: json_object`) que se valida antes de tocar la base. El modelo nunca escribe directo en PostgreSQL.
+*   **Un solo paso de interpretación por mensaje.** El mismo llamado al modelo detecta la intención (registrar, consultar, corregir, borrar, recordar) y extrae los datos, para mantener la latencia baja en WhatsApp.
+*   **Vocabulario local explícito.** Las reglas de jerga argentina ("lucas", "palos", "gambas") están en el *prompt* para que los montos se interpreten igual en texto y en audio.
+*   **Acciones destructivas protegidas.** Reiniciar el historial sólo lo puede hacer el número administrador y requiere confirmación en dos pasos. Si `ALLOWED_PHONES` no está configurado, el bot rechaza todos los mensajes.
+*   **Recordatorios sin infraestructura extra.** Una tarea asíncrona dentro de FastAPI revisa la base cada 30 segundos, sin sumar Celery ni un cron externo para un volumen familiar.
+*   **Fechas en hora de Argentina.** Un módulo propio (`tiempo.py`) centraliza la zona horaria para que "hoy", "esta semana" y "mañana a las 9" signifiquen lo mismo en reportes y recordatorios.
+
+## 👤 Autor
+
+**Alejo Monárdez** — proyecto propio, en uso real por mi familia. Diseño, backend, integración de IA y despliegue en VPS.
+
+[Portfolio](https://alejomonardez.com) · [LinkedIn](https://www.linkedin.com/in/alejo-monardez/) · [GitHub](https://github.com/SoyMonardez)
